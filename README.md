@@ -7,7 +7,7 @@ __WARNING__: THIS IS A BETA EDITION AND NOT ALWAYS STABLE, DO NOT TRY IT IN PROD
   - iRedAPD: 5.3 → 6.1
   - mlmmjadmin: 3.1.7 → 3.6.3
   - Roundcube: 1.6.1 → 1.7.3
-  - iRedAdmin: 2.3 → 2.6
+  - iRedAdmin: 2.3 → 2.8.1
 
 # Quick start
 
