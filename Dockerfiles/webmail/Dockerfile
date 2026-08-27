@@ -49,6 +49,10 @@ RUN wget -q https://github.com/iredmail/iRedAdmin/archive/2.8.1.tar.gz -O /tmp/i
     chown -R iredadmin:iredadmin /opt/www/iRedAdmin-2.8.1 && \
     chmod -R 0555 /opt/www/iRedAdmin-2.8.1
 
+# Patch iRedAdmin iredpwd.py to use Python crypt instead of doveadm (not available in webmail container).
+COPY ./scripts/patch_iredpwd.py /tmp/patch_iredpwd.py
+RUN python3 /tmp/patch_iredpwd.py
+
 # Copy config templates for Roundcube and iRedAdmin.
 COPY ./config/opt/www/roundcubemail-1.7.3/config/config.inc.php /opt/www/roundcubemail-1.7.3/config/config.inc.php
 COPY ./config/opt/www/roundcubemail-1.7.3/plugins/ /opt/www/roundcubemail-1.7.3/plugins/
