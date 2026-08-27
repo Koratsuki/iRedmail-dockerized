@@ -1,0 +1,29 @@
+# Start from a lightweight Debian base
+FROM dhi.io/debian-base:trixie-debian13-dev
+
+LABEL maintainer="Syarif H. I. K <sp3icher@gmail.com>"
+# Environment variables
+ENV DEBIAN_FRONTEND=noninteractive
+
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        gnupg wget apt-transport-https ca-certificates
+
+# Add SOGo GPG key using wget
+RUN wget -qO- "https://keys.openpgp.org/vks/v1/by-fingerprint/74FFC6D72B925A34B5D356BDF8A27B36A6E2EAE9" \
+    | gpg --dearmor -o /usr/share/keyrings/alinto-sogo.gpg
+
+# Add SOGo repository
+RUN printf "Types: deb\nURIs: https://packagingv2.sogo.nu/sogo-nightly-debian/\nSuites: trixie\nComponents: main\nSigned-By: /usr/share/keyrings/alinto-sogo.gpg\n" \
+    > /etc/apt/sources.list.d/SOGo.sources
+
+# Install prerequisites
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        sogo \
+        && rm -rf /var/lib/apt/lists/*
+
+USER sogo
+
+CMD ["/usr/sbin/sogod", "-WONoDetach", "YES", "-WOPort", "0.0.0.0:20000", "-WOLogFile", "-", "-WOPidFile", "/var/run/sogo/sogo.pid"]
