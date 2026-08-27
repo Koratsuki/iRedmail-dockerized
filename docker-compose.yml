@@ -1,8 +1,11 @@
 ###############################################################################
-# iRedMail Dockerized - Ubuntu 24.04 (Noble Numbat)
+# iRedMail Dockerized - Split Container Architecture
+# Ubuntu 24.04 (Noble Numbat)
+#
+# 8 isolated containers, each running a single service.
 #
 # Usage:
-#   1. Edit .env with your settings
+#   1. Copy env.example to .env and edit with your settings
 #   2. docker compose up -d
 #   3. docker compose logs -f   (to watch first-run initialization)
 #
@@ -10,59 +13,270 @@
 ###############################################################################
 
 services:
-  iredmail:
+
+  # ════════════════════════════════════════════════════════════════════════════
+  # MariaDB init - one-shot job, creates databases/schemas/users.
+  # ════════════════════════════════════════════════════════════════════════════
+  mariadb-init:
     build:
       context: .
-      dockerfile: Dockerfiles/Dockerfile
+      dockerfile: Dockerfiles/mariadb/Dockerfile
     image: iredmail/mariadb:nightly
-    container_name: iredmail
-    hostname: ${HOSTNAME}
-    restart: unless-stopped
-
+    container_name: iredmail-mariadb-init
+    restart: "no"
+    entrypoint: ["/bin/bash", "/entrypoint_init.sh"]
     env_file: .env
+    volumes:
+      - ./data/mysql:/var/lib/mysql
+      - ./data/backup-mysql:/var/vmail/backup/mysql
+      - ./data/ssl:/opt/iredmail/ssl
+    networks:
+      - iredmail-net
 
+  # ═══════════════════════════════════════════════════════════════════════════
+  # MariaDB - Database server
+  # ═══════════════════════════════════════════════════════════════════════════
+  mariadb:
+    build:
+      context: .
+      dockerfile: Dockerfiles/mariadb/Dockerfile
+    image: iredmail/mariadb:nightly
+    container_name: iredmail-mariadb
+    hostname: mariadb
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./data/mysql:/var/lib/mysql
+      - ./data/backup-mysql:/var/vmail/backup/mysql
+      - ./data/ssl:/opt/iredmail/ssl
+    networks:
+      - iredmail-net
+    depends_on:
+      mariadb-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # ClamAV - Antivirus
+  # ═══════════════════════════════════════════════════════════════════════════
+  clamav:
+    build:
+      context: .
+      dockerfile: Dockerfiles/clamav/Dockerfile
+    image: iredmail/clamav:nightly
+    container_name: iredmail-clamav
+    hostname: clamav
+    restart: unless-stopped
+    volumes:
+      - ./data/clamav:/var/lib/clamav
+    networks:
+      - iredmail-net
+    healthcheck:
+      test: ["CMD-SHELL", "ss -tlnp | grep -q ':3310 '"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 120s
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # Dovecot - IMAP/POP3/LMTP/Sieve
+  # ═══════════════════════════════════════════════════════════════════════════
+  dovecot:
+    build:
+      context: .
+      dockerfile: Dockerfiles/dovecot/Dockerfile
+    image: iredmail/dovecot:nightly
+    container_name: iredmail-dovecot
+    hostname: dovecot
+    restart: unless-stopped
+    env_file: .env
     ports:
-      # HTTP / HTTPS
-      - "${PORT_HTTP:-80}:80"
-      - "${PORT_HTTPS:-443}:443"
-      # SMTP
+      - "${PORT_IMAP:-143}:143"
+      - "${PORT_IMAPS:-993}:993"
+      - "${PORT_POP3:-110}:110"
+      - "${PORT_POP3S:-995}:995"
+      - "${PORT_MANAGESIEVE:-4190}:4190"
+    volumes:
+      - ./data/mailboxes:/var/vmail/vmail1
+      - ./data/ssl:/opt/iredmail/ssl
+      - ./data/custom:/opt/iredmail/custom
+    networks:
+      - iredmail-net
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "ss -tlnp | grep -q ':143 '"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # Amavisd - Antispam (Amavisd-new + SpamAssassin)
+  # ═══════════════════════════════════════════════════════════════════════════
+  amavisd:
+    build:
+      context: .
+      dockerfile: Dockerfiles/amavisd/Dockerfile
+    image: iredmail/amavisd:nightly
+    container_name: iredmail-amavisd
+    hostname: amavisd
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./data/ssl:/opt/iredmail/ssl
+      - ./data/custom:/opt/iredmail/custom
+      - ./data/sa_rules:/var/lib/spamassassin
+    networks:
+      - iredmail-net
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      clamav:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "ss -tlnp | grep -q ':10024 '"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # Postfix - SMTP + mlmmj/mlmmjadmin
+  # ═══════════════════════════════════════════════════════════════════════════
+  postfix:
+    build:
+      context: .
+      dockerfile: Dockerfiles/postfix/Dockerfile
+    image: iredmail/postfix:nightly
+    container_name: iredmail-postfix
+    hostname: postfix
+    restart: unless-stopped
+    env_file: .env
+    ports:
       - "${PORT_SMTP:-25}:25"
       - "${PORT_SMTPS:-465}:465"
       - "${PORT_SUBMISSION:-587}:587"
-      # POP3
-      - "${PORT_POP3:-110}:110"
-      - "${PORT_POP3S:-995}:995"
-      # IMAP
-      - "${PORT_IMAP:-143}:143"
-      - "${PORT_IMAPS:-993}:993"
-      # ManageSieve
-      - "${PORT_MANAGESIEVE:-4190}:4190"
-
     volumes:
-      # ── Persistent data ──────────────────────────────────────────
       - ./data/mailboxes:/var/vmail/vmail1
-      - ./data/mysql:/var/lib/mysql
-      - ./data/backup-mysql:/var/vmail/backup/mysql
-      - ./data/clamav:/var/lib/clamav
-      - ./data/sa_rules:/var/lib/spamassassin
       - ./data/postfix_queue:/var/spool/postfix
+      - ./data/ssl:/opt/iredmail/ssl
+      - ./data/custom:/opt/iredmail/custom
       - ./data/mlmmj:/var/vmail/mlmmj
       - ./data/mlmmj-archive:/var/vmail/mlmmj-archive
-      - ./data/imapsieve_copy:/var/vmail/imapsieve_copy
-      # ── Custom config & SSL certs ────────────────────────────────
-      - ./data/custom:/opt/iredmail/custom
-      - ./data/ssl:/opt/iredmail/ssl
-
     cap_add:
       - NET_BIND_SERVICE
-      - SYS_PTRACE
-
-    sysctls:
-      - net.ipv4.ip_local_port_range=1024 65535
-
+    networks:
+      iredmail-net:
+        ipv4_address: 172.18.0.10
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      dovecot:
+        condition: service_healthy
+      amavisd:
+        condition: service_healthy
     healthcheck:
-      test: ["CMD", "bash", "-c", "ss -tlnp | grep -q ':25 ' && ss -tlnp | grep -q ':993 '"]
-      interval: 30s
-      timeout: 10s
+      test: ["CMD-SHELL", "ss -tlnp | grep -q ':25 '"]
+      interval: 15s
+      timeout: 5s
       retries: 5
-      start_period: 120s
+      start_period: 30s
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # Webmail - Nginx + PHP-FPM + Roundcube + iRedAdmin
+  # ═══════════════════════════════════════════════════════════════════════════
+  webmail:
+    build:
+      context: .
+      dockerfile: Dockerfiles/webmail/Dockerfile
+    image: iredmail/webmail:nightly
+    container_name: iredmail-webmail
+    hostname: webmail
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "${PORT_HTTP:-80}:80"
+      - "${PORT_HTTPS:-443}:443"
+    volumes:
+      - ./data/ssl:/opt/iredmail/ssl
+      - ./data/custom:/opt/iredmail/custom
+      - ./data/mailboxes:/var/vmail/vmail1
+    cap_add:
+      - NET_BIND_SERVICE
+    networks:
+      - iredmail-net
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "ss -tlnp | grep -q ':80 ' || ss -tlnp | grep -q ':443 '"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # iRedAPD - Policy daemon (anti-abuse, SRS)
+  # ═══════════════════════════════════════════════════════════════════════════
+  iredapd:
+    build:
+      context: .
+      dockerfile: Dockerfiles/iredapd/Dockerfile
+    image: iredmail/iredapd:nightly
+    container_name: iredmail-iredapd
+    hostname: iredapd
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./data/custom:/opt/iredmail/custom
+    networks:
+      - iredmail-net
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "ss -tlnp | grep -q ':7777 '"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # Fail2ban - Brute-force protection
+  # ═══════════════════════════════════════════════════════════════════════════
+  fail2ban:
+    build:
+      context: .
+      dockerfile: Dockerfiles/fail2ban/Dockerfile
+    image: iredmail/fail2ban:nightly
+    container_name: iredmail-fail2ban
+    hostname: fail2ban
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./data/custom:/opt/iredmail/custom
+    networks:
+      - iredmail-net
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "fail2ban-client", "status"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+networks:
+  iredmail-net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.18.0.0/16
