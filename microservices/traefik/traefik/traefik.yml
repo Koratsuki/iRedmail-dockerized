@@ -22,7 +22,7 @@ certificatesResolvers:
       storage: /etc/traefik/cloudflare.json
       dnsChallenge:
         provider: cloudflare
-        # Opsional: Gunakan DNS resolver Cloudflare/Google untuk mempercepat verifikasi internal
+        # Opsional: use DNS resolver from Cloudflare/Google 
         resolvers:
           - "1.1.1.1:53"
           - "8.8.8.8:53"
@@ -35,11 +35,11 @@ serversTransport:
   insecureSkipVerify: true
 # File provider for dynamic configuration
 providers:
-  docker:
-    exposedByDefault: false
+  docker: {}
   file:
-    directory: "/config/dynamic"
+    directory: "/etc/traefik/config/dynamic/"
     watch: true
+
 # API and dashboard
 api:
   dashboard: true

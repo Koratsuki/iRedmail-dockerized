@@ -1,5 +1,6 @@
 services:
   clamav:
+    container_name: clamav
     image: dhi.io/clamav:1.5-base
     volumes:
       - clam-db:/var/lib/clamav
