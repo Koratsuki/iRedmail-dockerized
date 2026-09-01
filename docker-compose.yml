@@ -74,6 +74,7 @@ services:
     volumes:
       # ── Persistent data ──────────────────────────────────────────
       - mailboxes:/var/vmail/vmail1
+      - clam-db:/var/lib/clamav:ro
       - backup-mysql:/var/vmail/backup/mysql
       - sa_rules:/var/lib/spamassassin
       - postfix_queue:/var/spool/postfix
@@ -119,8 +120,9 @@ services:
       - "traefik.http.middlewares.${COMPOSE_PROJECT_NAME}-headers.headers.contentSecurityPolicy=default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none';frame-ancestors 'none'; base-uri 'self'; form-action 'self';"
 
       # Backend port
-      - traefik.http.serversTransports.${COMPOSE_PROJECT_NAME}.insecureSkipVerify=true
-      - traefik.http.services.${COMPOSE_PROJECT_NAME}.loadbalancer.serversTransport=${COMPOSE_PROJECT_NAME}
+#      - "traefik.http.serversTransports.iredmail-dockerized.insecureSkipVerify=true"
+#      - traefik.http.serversTransports.${COMPOSE_PROJECT_NAME}.insecureSkipVerify=true
+#      - traefik.http.services.${COMPOSE_PROJECT_NAME}.loadbalancer.serversTransport=${COMPOSE_PROJECT_NAME}
       - traefik.http.services.${COMPOSE_PROJECT_NAME}.loadbalancer.server.scheme=https
       - traefik.http.services.${COMPOSE_PROJECT_NAME}.loadbalancer.server.port=443
 
@@ -130,7 +132,6 @@ volumes:
   mailboxes:
   mysql:
   backup-mysql:
-  clamav:
   sa_rules:
   postfix_queue:
   mlmmj:
