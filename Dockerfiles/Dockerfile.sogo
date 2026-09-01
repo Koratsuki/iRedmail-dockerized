@@ -1,10 +1,12 @@
+LABEL maintainer.original="Syarif Hidayat <syarif.hidayat@genizu.cm>" \
+      version="1.0" \
+      description="SOGo Groupware Container"
+
 # Start from a lightweight Debian base
 FROM dhi.io/debian-base:trixie-debian13-dev
 
-LABEL maintainer="Syarif H. I. K <sp3icher@gmail.com>"
 # Environment variables
 ENV DEBIAN_FRONTEND=noninteractive
-
 
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
@@ -21,9 +23,25 @@ RUN printf "Types: deb\nURIs: https://packagingv2.sogo.nu/sogo-nightly-debian/\n
 # Install prerequisites
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
-        sogo \
+	sogo \
         && rm -rf /var/lib/apt/lists/*
+
+COPY ./config/etc/sogo/sogo.conf.template /etc/sogo/sogo.conf.template
+RUN chown sogo:sogo /etc/sogo/sogo.conf.template \
+	&& chown sogo:sogo /etc/sogo/sogo.conf
+
 
 USER sogo
 
-CMD ["/usr/sbin/sogod", "-WONoDetach", "YES", "-WOPort", "0.0.0.0:20000", "-WOLogFile", "-", "-WOPidFile", "/var/run/sogo/sogo.pid"]
+ENTRYPOINT ["/bin/sh", "-c", "\
+: \"${SOGO_DB_HOST:=mysql}\"; \
+: \"${SOGO_DB_USER:=sogo}\"; \
+: \"${SOGO_DB_PASSWORD:=}\"; \
+: \"${SOGO_IMAP_HOST:=dovecot}\"; \
+: \"${SOGO_IMAP_PORT:=143}\"; \
+: \"${SOGO_SMTP_HOST:=haraka}\"; \
+: \"${SOGO_SMTP_PORT:=587}\"; \
+: \"${SOGO_SIEVE_HOST:=dovecot}\"; \
+: \"${SOGO_MEMCACHED_HOST:=memcached}\"; \
+envsubst < /etc/sogo/sogo.conf.template > /etc/sogo/sogo.conf; \
+exec /usr/sbin/sogod -WONoDetach YES -WOPort 0.0.0.0:20000 -WOLogFile - -WOPidFile /var/run/sogo/sogo.pid"]

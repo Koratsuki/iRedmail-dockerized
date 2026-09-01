@@ -1,9 +1,14 @@
 #!/bin/bash
 # Author: Zhang Huangbin <zhb@iredmail.org>
 
+#
+# This file is managed by iRedMail Team <support@iredmail.org> with Ansible,
+# please do __NOT__ modify it manually.
+#
+
 . /docker/entrypoints/functions.sh
 
-ROUNDCUBE_DOCUMENT_ROOT="/opt/www/roundcubemail-1.7.3"
+ROUNDCUBE_DOCUMENT_ROOT="/opt/www/roundcubemail-latest"
 ROUNDCUBE_DOCUMENT_ROOT_SYMLINK="/opt/www/roundcubemail"
 ROUNDCUBE_CONF="/opt/www/roundcubemail/config/config.inc.php"
 
@@ -40,7 +45,7 @@ touch_files ${SYS_USER_NGINX} ${SYS_GROUP_NGINX} 0440 \
     ${ROUNDCUBE_CUSTOM_CONF_DIR}/config_*.inc.php \
     /opt/www/roundcubemail/plugins/managesieve/config.inc.php \
     /opt/www/roundcubemail/plugins/password/config.inc.php \
-    /opt/www/roundcubemail/plugins/markasjunk/config.inc.php
+    /opt/www/roundcubemail/plugins/markasjunk/config.inc.php \
 
 # Always update SQL password and des_key.
 update_rc_setting db_dsnw "mysqli://${DB_USER}:${ROUNDCUBE_DB_PASSWORD}@${SQL_SERVER_ADDRESS}:${SQL_SERVER_PORT}/${DB_NAME}"

@@ -1,0 +1,42 @@
+services:
+  traefik:
+    image: dhi.io/traefik:3-alpine
+    container_name: traefik
+    command:
+      - --configFile=/etc/traefik/traefik.yml
+    ports:
+      # HTTP / HTTPS
+      - "${PORT_HTTP:-80}:80"
+      - "${PORT_HTTPS:-443}:443"
+      - "8081:8080"
+    group_add:
+      - "990"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./traefik/traefik.yml:/etc/traefik/traefik.yml:ro
+      - ./traefik/config/dynamic:/config/dynamic:ro
+      - letsencrypt:/letsencrypt
+      - traefik-acme:/letsencrypt-acme
+      - traefik-certs:/output
+    restart: unless-stopped
+
+  traefik-certs-dumper:
+    image: ldez/traefik-certs-dumper:latest
+    container_name: traefik-certs-dumper
+    restart: unless-stopped
+
+    volumes:
+      - traefik-acme:/traefik:ro
+      - ./letsencrypt:/output
+
+    environment:
+      ACME_FILE_PATH: /traefik/acme-http.json
+      DOMAIN_FOLDER: true
+      OVERRIDE_CERT: true
+
+    depends_on:
+      - traefik
+volumes:
+  letsencrypt:
+  traefik-acme:
+  traefik-certs:

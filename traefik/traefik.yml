@@ -1,0 +1,46 @@
+# Entry points
+entryPoints:
+  web:
+    address: ":80"
+  websecure:
+    address: ":443"
+    http3: {}
+    http:
+      tls:
+        certResolver: letsencrypt
+#certificate resolver
+certificatesResolvers:
+  letsencrypt:
+    acme:
+      email: yourname@domain.com
+      storage: /etc/traefik/letsencrypt.json
+      httpChallenge:
+        entryPoint: web
+  cloudflare:
+    acme:
+      email: yourname@domain.com
+      storage: /etc/traefik/cloudflare.json
+      dnsChallenge:
+        provider: cloudflare
+        # Opsional: Gunakan DNS resolver Cloudflare/Google untuk mempercepat verifikasi internal
+        resolvers:
+          - "1.1.1.1:53"
+          - "8.8.8.8:53"
+tls:
+  options:
+    default:
+      minVersion: VersionTLS12
+# Global default transport for backend HTTPS connections (self-signed certs, etc.)
+serversTransport:
+  insecureSkipVerify: true
+# File provider for dynamic configuration
+providers:
+  docker:
+    exposedByDefault: false
+  file:
+    directory: "/config/dynamic"
+    watch: true
+# API and dashboard
+api:
+  dashboard: true
+  insecure: true

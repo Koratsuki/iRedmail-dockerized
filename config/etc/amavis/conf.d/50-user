@@ -334,11 +334,12 @@ $pax = 'pax';
 ));
 
 @av_scanners = (
-    ['clamav-socket',
-    \&ask_daemon, ["CONTSCAN {}\n", "/run/clamav/clamd.ctl"],
+    ['ClamAV-clamd',
+    \&ask_daemon, ["{}/*", "clamd:PH_CLAMAV_HOST:3310"],
     qr/\bOK$/m, qr/\bFOUND$/m,
     qr/^.*?: (?!Infected Archive)(.*) FOUND$/m ],
 );
+
 
 # Override @av_scanners_backup settings in other config snippet files.
 @av_scanners_backup = ();

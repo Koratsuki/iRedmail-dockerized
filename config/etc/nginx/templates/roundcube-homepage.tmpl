@@ -3,34 +3,14 @@
 # please do __NOT__ modify it manually.
 #
 
-# Run Roundcube on home page.
-#
-# Block access to default directories and files under these directories
-location ~ ^/(bin|config|installer|logs|SQL|temp|vendor)/.* { deny all; }
-
-# Block access to default files under top-directory and files start with same name.
-location ~ ^/(CHANGELOG|composer.json|INSTALL|jsdeps.json|LICENSE|README|UPGRADING)$ { deny all; }
-
-# Block plugin config files and sample config files.
-location ~ ^/plugins/.*/config.inc.php.* { deny all; }
-
-# Block access to plugin data
-location ~ ^/plugins/enigma/home($|/.*) { deny all; }
-
+# Homepage for Roundcube Webmail
 location / {
     root /opt/www/roundcubemail/public_html;
     index index.php index.html;
     include /etc/nginx/templates/hsts.tmpl;
 }
 
-# Handle static.php with path info (e.g. /static.php/skins/...)
-location ~ ^/static\.php(/.*)?$ {
-    root /opt/www/roundcubemail/public_html;
-    include /etc/nginx/templates/fastcgi_php.tmpl;
-    fastcgi_param SCRIPT_FILENAME /opt/www/roundcubemail/public_html/static.php;
-    fastcgi_param PATH_INFO $1;
-}
-
+# PHP scripts
 location ~ \.php$ {
     root /opt/www/roundcubemail/public_html;
     include /etc/nginx/templates/fastcgi_php.tmpl;
