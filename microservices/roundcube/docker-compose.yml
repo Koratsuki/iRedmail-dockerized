@@ -1,0 +1,76 @@
+services:
+  roundcube:
+    image: roundcube/roundcubemail:latest-apache
+    command: >
+      bash -c "
+      (
+        sleep 3
+        if [ -f /var/www/html/config/config.docker.inc.php ]; then
+          echo '\$$config[\"imap_conn_options\"] = [\"ssl\" => [\"verify_peer\" => false, \"verify_peer_name\" => false, \"allow_self_signed\" => true]];' >> /var/www/html/config/config.docker.inc.php
+          echo '\$$config[\"smtp_conn_options\"] = [\"ssl\" => [\"verify_peer\" => false, \"verify_peer_name\" => false, \"allow_self_signed\" => true, \"crypto_method\" => STREAM_CRYPTO_METHOD_TLS_CLIENT]];' >> /var/www/html/config/config.docker.inc.php
+        fi
+      ) &
+      exec /docker-entrypoint.sh apache2-foreground
+      "
+    container_name: roundcube
+    restart: always
+    environment:
+      ROUNDCUBE_DES_KEY: CHANGE_ME_RANDOM_KEY
+      ROUNDCUBEMAIL_DEFAULT_HOST: ssl://iredmail
+      ROUNDCUBEMAIL_DEFAULT_PORT: 993
+      ROUNDCUBEMAIL_SMTP_SERVER: tls://iredmail
+      ROUNDCUBEMAIL_DB_TYPE: mysql
+      ROUNDCUBEMAIL_DB_HOST: ${SQL_SERVER_ADDRESS}
+      ROUNDCUBEMAIL_DB_PORT: ${SQL_SERVER_PORT}
+      ROUNDCUBEMAIL_DB_USER: roundcube
+      ROUNDCUBEMAIL_DB_PASSWORD: ${ROUNDCUBE_DB_PASSWORD}
+      ROUNDCUBEMAIL_DB_NAME: roundcubemail
+      ROUNDCUBEMAIL_PLUGINS: archive,zipdownload
+      ROUNDCUBEMAIL_INSTALL_PLUGINS: 1
+      ROUNDCUBEMAIL_SKIN: elastic
+    volumes:
+      - roundcube_config:/var/roundcube/config
+      - roundcube_temp:/tmp/roundcube-temp
+      - roundcube_www:/var/www/html
+    depends_on:
+      - mariadb
+    labels:
+      - traefik.enable=true
+      # HTTP -> HTTPS
+      - "traefik.http.routers.roundcube-http.rule=Host(`roundcube.${FIRST_MAIL_DOMAIN}`)"
+      - traefik.http.routers.roundcube-http.entrypoints=web
+      - traefik.http.routers.roundcube-http.middlewares=roundcube-redirect
+      - traefik.http.middlewares.roundcube-redirect.redirectscheme.scheme=https
+      - traefik.http.middlewares.roundcube-redirect.redirectscheme.permanent=true
+
+      # HTTPS
+      - "traefik.http.routers.roundcube-https.rule=Host(`roundcube.${FIRST_MAIL_DOMAIN}`)"
+      - traefik.http.routers.roundcube-https.entrypoints=websecure
+      - traefik.http.routers.roundcube-https.tls=true
+      - traefik.http.routers.roundcube-https.tls.certresolver=letsencrypt-cf
+      - traefik.http.routers.roundcube-https.service=roundcube
+
+      # Security Headers
+      - traefik.http.routers.roundcube-https.middlewares=roundcube-headers
+      - traefik.http.middlewares.roundcube-headers.headers.customrequestheaders.X-Forwarded-Proto=https
+      - traefik.http.middlewares.roundcube-headers.headers.customresponseheaders.X-Powered-By=
+      - traefik.http.middlewares.roundcube-headers.headers.customresponseheaders.Server=
+      - traefik.http.middlewares.roundcube-headers.headers.stsSeconds=31536000
+      - traefik.http.middlewares.roundcube-headers.headers.stsIncludeSubdomains=true
+      - traefik.http.middlewares.roundcube-headers.headers.stsPreload=true
+      - traefik.http.middlewares.roundcube-headers.headers.forceSTSHeader=true
+#      - traefik.http.middlewares.roundcube-headers.headers.frameDeny=true
+      - traefik.http.middlewares.roundcube-headers.headers.contentTypeNosniff=true
+      - traefik.http.middlewares.roundcube-headers.headers.referrerPolicy=strict-origin-when-cross-origin
+      - traefik.http.middlewares.roundcube-headers.headers.browserXssFilter=true
+      - "traefik.http.middlewares.roundcube-headers.headers.permissionsPolicy=camera=(), microphone=(), geolocation=()"
+
+      # CSP
+      - "traefik.http.middlewares.roundcube-headers.headers.contentSecurityPolicy=default-src 'self';script-src 'self' 'unsafe-inline' 'unsafe-eval';img-src 'self' data:;style-src 'self' 'unsafe-inline';connect-src 'self' 'unsafe-inline' https:;frame-ancestors 'self'"
+
+      # Backend port
+      - traefik.http.services.roundcube.loadbalancer.server.port=80
+volumes:
+  roundcube_config:
+  roundcube_temp:
+  roundcube_www:
