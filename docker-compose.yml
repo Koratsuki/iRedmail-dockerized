@@ -9,60 +9,134 @@
 # Docs: https://docs.iredmail.org/
 ###############################################################################
 
+#separate monolitic iredmail into separated container
+include:
+  - microservices/memcached/docker-compose.yml
+  - microservices/sogo/docker-compose.yml
+  - microservices/mariadb/docker-compose.yml
+  - microservices/traefik/docker-compose.yml
+  - microservices/clamav/docker-compose.yml
+
 services:
+  db-init:
+    image: sp3icher/iredmail:latest
+    container_name: db-init
+    hostname: mariadb
+    env_file:
+      - ${PWD}/.env
+    volumes:
+      - mysql:/var/lib/mysql
+    entrypoint: ["/bin/bash"]
+    command:
+      - -c
+      - |
+        /docker/entrypoints/mariadb.sh
+        rc=$$?
+        chown -R 65532:65532 /var/lib/mysql
+
+        echo "db-init exited with code $$rc"
+
+        if [ "$$rc" -eq 255 ]; then
+          echo "db-init: exit 255 is expected, treating as success."
+          exit 0
+        fi
+
+        exit "$$rc"
+    restart: "no"
+
   iredmail:
     build:
       context: .
       dockerfile: Dockerfiles/Dockerfile
-    image: iredmail/mariadb:nightly
+    image: sp3icher/iredmail:latest
     container_name: iredmail
     hostname: ${HOSTNAME}
     restart: unless-stopped
+    depends_on:
+      - mariadb
+      - clamav
 
-    env_file: .env
-
+    env_file:
+      - ${PWD}/.env
     ports:
-      # HTTP / HTTPS
-      - "${PORT_HTTP:-80}:80"
-      - "${PORT_HTTPS:-443}:443"
       # SMTP
       - "${PORT_SMTP:-25}:25"
       - "${PORT_SMTPS:-465}:465"
       - "${PORT_SUBMISSION:-587}:587"
       # POP3
-      - "${PORT_POP3:-110}:110"
+#      - "${PORT_POP3:-110}:110"
       - "${PORT_POP3S:-995}:995"
       # IMAP
-      - "${PORT_IMAP:-143}:143"
+#      - "${PORT_IMAP:-143}:143"
       - "${PORT_IMAPS:-993}:993"
       # ManageSieve
-      - "${PORT_MANAGESIEVE:-4190}:4190"
-
+#      - "${PORT_MANAGESIEVE:-4190}:4190"
     volumes:
+      - /root/Koratsuki/iRedmail-dockerized/config/etc/nginx/sites-available/00-default-ssl.conf:/etc/nginx/sites-available/00-default-ssl.conf
+      - /root/Koratsuki/iRedmail-dockerized/config/etc/nginx/templates/fastcgi_php.tmpl:/etc/nginx/templates/fastcgi_php.tmpl
+      - /root/Koratsuki/iRedmail-dockerized/config/etc/nginx/templates/roundcube.tmpl:/etc/nginx/templates/roundcube.tmpl
+      - /root/Koratsuki/iRedmail-dockerized/config/etc/nginx/templates/roundcube-homepage.tmpl:/etc/nginx/templates/roundcube-homepage.tmpl
       # ── Persistent data ──────────────────────────────────────────
-      - ./data/mailboxes:/var/vmail/vmail1
-      - ./data/mysql:/var/lib/mysql
-      - ./data/backup-mysql:/var/vmail/backup/mysql
-      - ./data/clamav:/var/lib/clamav
-      - ./data/sa_rules:/var/lib/spamassassin
-      - ./data/postfix_queue:/var/spool/postfix
-      - ./data/mlmmj:/var/vmail/mlmmj
-      - ./data/mlmmj-archive:/var/vmail/mlmmj-archive
-      - ./data/imapsieve_copy:/var/vmail/imapsieve_copy
+      - clam-db:/var/lib/clamav
+      - mailboxes:/var/vmail/vmail1
+      - backup-mysql:/var/vmail/backup/mysql
+      - sa_rules:/var/lib/spamassassin
+      - postfix_queue:/var/spool/postfix
+      - mlmmj:/var/vmail/mlmmj
+      - mlmmj-archive:/var/vmail/mlmmj-archive
+      - imapsieve_copy:/var/vmail/imapsieve_copy
+      - WebServerResources:/usr/lib/x86_64-linux-gnu/GNUstep/SOGo/WebServerResources
       # ── Custom config & SSL certs ────────────────────────────────
-      - ./data/custom:/opt/iredmail/custom
-      - ./data/ssl:/opt/iredmail/ssl
+      - ./config/opt/iredmail/custom/:/opt/iredmail/custom/
+      - ssl:/opt/iredmail/ssl
+    labels:
+      - traefik.enable=true
+      # HTTP -> HTTPS
+      - "traefik.http.routers.${COMPOSE_PROJECT_NAME}-http.rule=Host(`${HOSTNAME}`)"
+      - traefik.http.routers.${COMPOSE_PROJECT_NAME}-http.entrypoints=web
+      - traefik.http.routers.${COMPOSE_PROJECT_NAME}-http.middlewares=${COMPOSE_PROJECT_NAME}-redirect
+      - traefik.http.middlewares.${COMPOSE_PROJECT_NAME}-redirect.redirectscheme.scheme=https
+      - traefik.http.middlewares.${COMPOSE_PROJECT_NAME}-redirect.redirectscheme.permanent=true
 
-    cap_add:
-      - NET_BIND_SERVICE
-      - SYS_PTRACE
+      # HTTPS
+      - "traefik.http.routers.${COMPOSE_PROJECT_NAME}-https.rule=Host(`${HOSTNAME}`)"
+      - traefik.http.routers.${COMPOSE_PROJECT_NAME}-https.entrypoints=websecure
+      - traefik.http.routers.${COMPOSE_PROJECT_NAME}-https.tls=true
+      - traefik.http.routers.${COMPOSE_PROJECT_NAME}-https.tls.certresolver=letsencrypt
+      - traefik.http.routers.${COMPOSE_PROJECT_NAME}-https.service=${COMPOSE_PROJECT_NAME}
 
-    sysctls:
-      - net.ipv4.ip_local_port_range=1024 65535
+      # Security Headers
+      - traefik.http.routers.${COMPOSE_PROJECT_NAME}-https.middlewares=${COMPOSE_PROJECT_NAME}-headers
+      - traefik.http.middlewares.${COMPOSE_PROJECT_NAME}-headers.headers.customrequestheaders.X-Forwarded-Proto=https
+      - traefik.http.middlewares.${COMPOSE_PROJECT_NAME}-headers.headers.customresponseheaders.X-Powered-By=
+      - traefik.http.middlewares.${COMPOSE_PROJECT_NAME}-headers.headers.customresponseheaders.Server=
+      - traefik.http.middlewares.${COMPOSE_PROJECT_NAME}-headers.headers.stsSeconds=31536000
+      - traefik.http.middlewares.${COMPOSE_PROJECT_NAME}-headers.headers.stsIncludeSubdomains=true
+      - traefik.http.middlewares.${COMPOSE_PROJECT_NAME}-headers.headers.stsPreload=true
+      - traefik.http.middlewares.${COMPOSE_PROJECT_NAME}-headers.headers.forceSTSHeader=true
+#      - traefik.http.middlewares.${COMPOSE_PROJECT_NAME}-headers.headers.frameDeny=true
+      - traefik.http.middlewares.${COMPOSE_PROJECT_NAME}-headers.headers.contentTypeNosniff=true
+      - traefik.http.middlewares.${COMPOSE_PROJECT_NAME}-headers.headers.referrerPolicy=strict-origin-when-cross-origin
+      - traefik.http.middlewares.${COMPOSE_PROJECT_NAME}-headers.headers.browserXssFilter=true
+      - "traefik.http.middlewares.${COMPOSE_PROJECT_NAME}-headers.headers.permissionsPolicy=camera=(), microphone=(), geolocation=()"
 
-    healthcheck:
-      test: ["CMD", "bash", "-c", "ss -tlnp | grep -q ':25 ' && ss -tlnp | grep -q ':993 '"]
-      interval: 30s
-      timeout: 10s
-      retries: 5
-      start_period: 120s
+      # CSP
+      - "traefik.http.middlewares.${COMPOSE_PROJECT_NAME}-headers.headers.contentSecurityPolicy=default-src 'self';script-src 'self' 'unsafe-inline' 'unsafe-eval';img-src 'self' data:;style-src 'self' 'unsafe-inline';connect-src 'self' 'unsafe-inline' https:;frame-ancestors 'self' http://${HOSTNAME}"
+
+      # Backend port
+      - traefik.http.services.${COMPOSE_PROJECT_NAME}.loadbalancer.server.scheme=https
+      - traefik.http.services.${COMPOSE_PROJECT_NAME}.loadbalancer.server.port=443
+
+
+volumes:
+  letsencrypt:
+  mailboxes:
+  mysql:
+  backup-mysql:
+  sa_rules:
+  postfix_queue:
+  mlmmj:
+  mlmmj-archive:
+  imapsieve_copy:
+  custom:
+  ssl:

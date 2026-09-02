@@ -20,16 +20,31 @@ location = /mail {
     return 301 /mail/;
 }
 
+# Special handling for Roundcube static.php dispatcher
+location ~ ^/static\.php {
+    root /opt/www/roundcubemail/public_html;
+    include /etc/nginx/templates/fastcgi_php.tmpl;
+    fastcgi_param SCRIPT_FILENAME /opt/www/roundcubemail/public_html/static.php;
+}
+
+# For /mail/ prefix
+location ~ ^/mail/static\.php {
+    include /etc/nginx/templates/fastcgi_php.tmpl;
+    fastcgi_param SCRIPT_FILENAME /opt/www/roundcubemail/public_html/static.php;
+}
+
+
 location ~ ^/mail/(.*\.php)$ {
     include /etc/nginx/templates/hsts.tmpl;
     include /etc/nginx/templates/fastcgi_php.tmpl;
-    fastcgi_param SCRIPT_FILENAME /opt/www/roundcubemail/$1;
+    fastcgi_param SCRIPT_FILENAME /opt/www/roundcubemail/public_html/$1;
 
     # Load extra custom config snippet.
     include /opt/iredmail/custom/nginx/webapps/roundcub?.conf;
 }
 
-location ~ ^/mail/(.*) {
-    alias /opt/www/roundcubemail/$1;
+location ~ ^/mail/(?!.*\.php)(.*)$ {
+    alias /opt/www/roundcubemail/public_html/$1;
     index index.php;
 }
+

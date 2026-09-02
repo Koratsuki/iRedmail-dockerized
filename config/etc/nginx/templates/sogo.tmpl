@@ -1,0 +1,67 @@
+# Settings for SOGo Groupware
+proxy_pass_request_headers on;
+# SOGo
+location ~ ^/sogo { rewrite ^ https://$host/SOGo; }
+location ~ ^/SOGO { rewrite ^ https://$host/SOGo; }
+# Redirect /mail to /SOGo
+location ~ ^/mail { rewrite ^ https://$host/SOGo; }
+# For Mac OS X and iOS devices.
+rewrite ^/.well-known/caldav    /SOGo/dav permanent;
+rewrite ^/.well-known/carddav   /SOGo/dav permanent;
+rewrite ^/principals            /SOGo/dav permanent;
+location ^~ /SOGo {
+    include /etc/nginx/templates/hsts.tmpl;
+    proxy_pass http://sogo:20000;
+    # forward user's IP address
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header Host $host;
+    # always use https
+    proxy_set_header x-webobjects-server-port $server_port;
+    proxy_set_header x-webobjects-server-name $host;
+    proxy_set_header x-webobjects-server-url  https://$host;
+    proxy_set_header x-webobjects-server-protocol HTTP/1.1;
+    proxy_busy_buffers_size   64k;
+    proxy_buffers             8 64k;
+    proxy_buffer_size         64k;
+}
+location ^~ /Microsoft-Active-Sync {
+    proxy_pass http://sogo:20000/SOGo/Microsoft-Server-ActiveSync;
+    access_log /var/log/nginx/activesync.log;
+    error_log  /var/log/nginx/activesync-error.log;
+    proxy_connect_timeout 3540;
+    proxy_send_timeout 3540;
+    proxy_read_timeout 3540;
+    proxy_busy_buffers_size   64k;
+    proxy_buffers             8 64k;
+    proxy_buffer_size         64k;
+}
+location ^~ /Microsoft-Server-ActiveSync {
+    proxy_pass http://sogo:20000/SOGo/Microsoft-Server-ActiveSync;
+    access_log /var/log/nginx/activesync.log;
+    error_log  /var/log/nginx/activesync-error.log;
+    proxy_connect_timeout 3540;
+    proxy_send_timeout 3540;
+    proxy_read_timeout 3540;
+    proxy_busy_buffers_size   64k;
+    proxy_buffers             8 64k;
+    proxy_buffer_size         64k;
+}
+location ^~ /SOGo/Microsoft-Server-ActiveSync {
+    proxy_pass http://sogo:20000/SOGo/Microsoft-Server-ActiveSync;
+    proxy_connect_timeout 3540;
+    proxy_send_timeout 3540;
+    proxy_read_timeout 3540;
+}
+location /SOGo.woa/WebServerResources/ {
+    alias /usr/lib/x86_64-linux-gnu/GNUstep/SOGo/WebServerResources/;
+    expires max;
+}
+location /SOGo/WebServerResources/ {
+    alias /usr/lib/x86_64-linux-gnu/GNUstep/SOGo/WebServerResources/;
+    expires max;
+}
+location ^/SOGo/so/ControlPanel/Products/([^/]*)/Resources/(.*)$ {
+    alias /usr/lib/x86_64-linux-gnu/GNUstep/SOGo/$1.SOGo/Resources/$2;
+    expires max;
+}

@@ -1,0 +1,5 @@
+services:
+  memcached:
+    container_name: memcached
+    image: memcached:latest
+    restart: unless-stopped

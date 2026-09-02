@@ -1,0 +1,76 @@
+# syntax=docker/dockerfile:1
+# Build stage - Use standard Traefik image (has shell and package managers)
+FROM dhi.io/traefik:3-alpine-dev AS builder
+
+USER root
+
+# Create custom configuration
+RUN mkdir -p /app/config /app/dynamic && \
+    apk add --no-cache bash yq
+
+# Create static configuration
+RUN cat > /app/config/traefik.yml <<'EOF'
+# Entry points
+entryPoints:
+  web:
+    address: ":80"
+  websecure:
+    address: ":443"
+    http3: {}
+    http:
+      tls:
+        certResolver: letsencrypt
+#certificate resolver
+certificatesResolvers:
+  letsencrypt:
+    acme:
+      email: yourname@domain.com
+      storage: /etc/traefik/letsencrypt.json
+      httpChallenge:
+        entryPoint: web
+tls:
+  options:
+    default:
+      minVersion: VersionTLS12
+# Global default transport for backend HTTPS connections (self-signed certs, etc.)
+serversTransport:
+  insecureSkipVerify: true
+# File provider for dynamic configuration
+providers:
+  docker:
+    exposedByDefault: false
+  file:
+    directory: "/config/dynamic"
+    watch: true
+# API and dashboard
+api:
+  dashboard: true
+  insecure: true
+EOF
+
+# Create dynamic configuration
+RUN cat > /app/dynamic/middleware.yml <<'EOF'
+http:
+  middlewares:
+    security-headers:
+      headers:
+        customResponseHeaders:
+          X-Frame-Options: "DENY"
+          X-Content-Type-Options: "nosniff"
+        sslRedirect: true
+EOF
+
+RUN touch /app/config/letsencrypt.json
+RUN chmod 600 /app/config/letsencrypt.json
+
+RUN chown -R 65532:65532 /app
+
+# Runtime stage - Use Docker Hardened Traefik
+FROM dhi.io/traefik:3-alpine AS runtime
+
+# Copy configuration from builder
+COPY --from=builder --chown=traefik:traefik /app/config/traefik.yml /etc/traefik/traefik.yml
+COPY --from=builder --chown=traefik:traefik /app/config/letsencrypt.json /etc/traefik/letsencrypt.json
+COPY --from=builder --chown=traefik:traefik /app/dynamic /config/dynamic
+
+EXPOSE 80 443 8080

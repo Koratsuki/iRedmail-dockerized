@@ -1,0 +1,21 @@
+services:
+  mariadb:
+    image: dhi.io/mariadb:12
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    container_name: db
+    hostname: db
+    env_file:
+      - ../../.env
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - mariadb-admin ping -u root -p"$${MYSQL_ROOT_PASSWORD}"
+      timeout: 5s
+      interval: 10s
+      retries: 3
+      start_period: 30s
+    restart: unless-stopped
+    volumes:
+      - mysql:/var/lib/mysql

@@ -1,0 +1,20 @@
+services:
+  sogo:
+    build:
+      context: ../../
+      dockerfile: Dockerfiles/Dockerfile.sogo
+    image: sp3icher/sogo:latest
+    container_name: sogo
+    env_file:
+      - ${PWD}/.env
+    volumes:
+      - WebServerResources:/usr/lib/x86_64-linux-gnu/GNUstep/SOGo/WebServerResources
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      memcached:
+        condition: service_started
+    restart: unless-stopped
+
+volumes:
+  WebServerResources:
