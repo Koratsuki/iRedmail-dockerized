@@ -213,7 +213,7 @@ RUN apt-get update -y && apt-get install -y opendkim opendkim-tools
 #required by iredadmin
 RUN apt-get install python3-passlib
 
-RUN echo 202809020306
+RUN echo 202809020425
 #
 # Copy config files
 #
@@ -223,7 +223,7 @@ COPY ./config/. /
 # entrypoint scripts
 #
 COPY ./entrypoints/. ${ENTRYPOINTS_DIR}/
-COPY ./settings.conf ${ENTRYPOINTS_DIR}/
+COPY ./.env ${ENTRYPOINTS_DIR}/settings.conf
 
 # Main entrypoint script.
 COPY ./entrypoints/all_in_one.sh /entrypoint.sh

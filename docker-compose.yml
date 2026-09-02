@@ -19,12 +19,11 @@ include:
 
 services:
   db-init:
-    build:
-      context: .
-      dockerfile: Dockerfiles/Dockerfile
+    image: sp3icher/iredmail:latest
     container_name: db-init
+    hostname: mariadb
     env_file:
-      - .env
+      - ${PWD}/.env
     volumes:
       - mysql:/var/lib/mysql
     entrypoint: ["/bin/bash"]
@@ -49,7 +48,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfiles/Dockerfile
-    image: iredmail/mariadb:nightly
+    image: sp3icher/iredmail:latest
     container_name: iredmail
     hostname: ${HOSTNAME}
     restart: unless-stopped
@@ -57,7 +56,8 @@ services:
       - mariadb
       - clamav
 
-    env_file: .env
+    env_file:
+      - ${PWD}/.env
     ports:
       # SMTP
       - "${PORT_SMTP:-25}:25"
@@ -72,9 +72,12 @@ services:
       # ManageSieve
 #      - "${PORT_MANAGESIEVE:-4190}:4190"
     volumes:
+      - /root/Koratsuki/iRedmail-dockerized/config/etc/nginx/sites-available/00-default-ssl.conf:/etc/nginx/sites-available/00-default-ssl.conf
+      - /root/Koratsuki/iRedmail-dockerized/config/etc/nginx/templates/fastcgi_php.tmpl:/etc/nginx/templates/fastcgi_php.tmpl
+      - /root/Koratsuki/iRedmail-dockerized/config/etc/nginx/templates/roundcube.tmpl:/etc/nginx/templates/roundcube.tmpl
+      - /root/Koratsuki/iRedmail-dockerized/config/etc/nginx/templates/roundcube-homepage.tmpl:/etc/nginx/templates/roundcube-homepage.tmpl
       # ── Persistent data ──────────────────────────────────────────
       - mailboxes:/var/vmail/vmail1
-      - clam-db:/var/lib/clamav:ro
       - backup-mysql:/var/vmail/backup/mysql
       - sa_rules:/var/lib/spamassassin
       - postfix_queue:/var/spool/postfix
@@ -83,7 +86,7 @@ services:
       - imapsieve_copy:/var/vmail/imapsieve_copy
       - WebServerResources:/usr/lib/x86_64-linux-gnu/GNUstep/SOGo/WebServerResources
       # ── Custom config & SSL certs ────────────────────────────────
-      - custom:/opt/iredmail/custom
+      - ./config/opt/iredmail/custom/:/opt/iredmail/custom/
       - ssl:/opt/iredmail/ssl
     labels:
       - traefik.enable=true
@@ -110,14 +113,14 @@ services:
       - traefik.http.middlewares.${COMPOSE_PROJECT_NAME}-headers.headers.stsIncludeSubdomains=true
       - traefik.http.middlewares.${COMPOSE_PROJECT_NAME}-headers.headers.stsPreload=true
       - traefik.http.middlewares.${COMPOSE_PROJECT_NAME}-headers.headers.forceSTSHeader=true
-      - traefik.http.middlewares.${COMPOSE_PROJECT_NAME}-headers.headers.frameDeny=true
+#      - traefik.http.middlewares.${COMPOSE_PROJECT_NAME}-headers.headers.frameDeny=true
       - traefik.http.middlewares.${COMPOSE_PROJECT_NAME}-headers.headers.contentTypeNosniff=true
       - traefik.http.middlewares.${COMPOSE_PROJECT_NAME}-headers.headers.referrerPolicy=strict-origin-when-cross-origin
       - traefik.http.middlewares.${COMPOSE_PROJECT_NAME}-headers.headers.browserXssFilter=true
       - "traefik.http.middlewares.${COMPOSE_PROJECT_NAME}-headers.headers.permissionsPolicy=camera=(), microphone=(), geolocation=()"
 
       # CSP
-      - "traefik.http.middlewares.${COMPOSE_PROJECT_NAME}-headers.headers.contentSecurityPolicy=default-src 'self';script-src 'self' 'unsafe-inline';img-src 'self' data:;style-src 'self' 'unsafe-inline';connect-src 'self' 'unsafe-inline' https:"
+      - "traefik.http.middlewares.${COMPOSE_PROJECT_NAME}-headers.headers.contentSecurityPolicy=default-src 'self';script-src 'self' 'unsafe-inline' 'unsafe-eval';img-src 'self' data:;style-src 'self' 'unsafe-inline';connect-src 'self' 'unsafe-inline' https:;frame-ancestors 'self' http://${HOSTNAME}"
 
       # Backend port
       - traefik.http.services.${COMPOSE_PROJECT_NAME}.loadbalancer.server.scheme=https

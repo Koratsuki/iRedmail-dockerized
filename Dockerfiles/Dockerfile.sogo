@@ -1,7 +1,3 @@
-LABEL maintainer.original="Syarif Hidayat <syarif.hidayat@genizu.cm>" \
-      version="1.0" \
-      description="SOGo Groupware Container"
-
 # Start from a lightweight Debian base
 FROM dhi.io/debian-base:trixie-debian13-dev
 

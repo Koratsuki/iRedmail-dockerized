@@ -6,7 +6,7 @@ services:
     image: sp3icher/sogo:latest
     container_name: sogo
     env_file:
-      - ../../.env
+      - ${PWD}/.env
     volumes:
       - WebServerResources:/usr/lib/x86_64-linux-gnu/GNUstep/SOGo/WebServerResources
     depends_on:
