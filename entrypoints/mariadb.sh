@@ -130,7 +130,6 @@ user=root
 password="${MYSQL_ROOT_PASSWORD}"
 socket="${SOCKET_PATH}"
 EOF
-
 }
 
 # Run all .sh/.sql/.sql.gz scripts in given directory.

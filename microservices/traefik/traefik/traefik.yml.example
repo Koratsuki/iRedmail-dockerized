@@ -2,30 +2,32 @@
 entryPoints:
   web:
     address: ":80"
+    http:
+      redirections:
+        entryPoint:
+          to: websecure
+          scheme: https
+
   websecure:
     address: ":443"
     http3: {}
-    http:
-      tls:
-        certResolver: letsencrypt
-#certificate resolver
+
 certificatesResolvers:
-  letsencrypt:
+  letsencrypt-cf:
     acme:
-      email: yourname@domain.com
-      storage: /etc/traefik/letsencrypt.json
+      email: yourmail@example.com
+      storage: /etc/traefik/acme.json
+      dnschallenge:
+        provider: cloudflare
+        resolvers: 1.1.1.1
+
+  letsencrypt-http:
+    acme:
+      email: yourmail@example.com
+      storage: /etc/traefik/acme.json
       httpChallenge:
         entryPoint: web
-  cloudflare:
-    acme:
-      email: yourname@domain.com
-      storage: /etc/traefik/cloudflare.json
-      dnsChallenge:
-        provider: cloudflare
-        # Opsional: use DNS resolver from Cloudflare/Google 
-        resolvers:
-          - "1.1.1.1:53"
-          - "8.8.8.8:53"
+
 tls:
   options:
     default:
@@ -35,7 +37,8 @@ serversTransport:
   insecureSkipVerify: true
 # File provider for dynamic configuration
 providers:
-  docker: {}
+  docker:
+    exposedbydefault: false
   file:
     directory: "/etc/traefik/config/dynamic/"
     watch: true

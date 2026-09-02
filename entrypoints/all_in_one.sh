@@ -51,7 +51,15 @@ find /run -name "*.pid" | xargs rm -f {}
 echo "${HOSTNAME}" > /etc/mailname
 run_entrypoint ${ENTRYPOINTS_DIR}/rsyslog.sh
 run_entrypoint ${ENTRYPOINTS_DIR}/cron.sh
-run_entrypoint ${ENTRYPOINTS_DIR}/mariadb.sh
+SUP_SERVICES="cron rsyslog dovecot postfix mlmmjadmin"
+
+if [ -n "$SQL_SERVER_ADDRESS" ]; then
+    echo "SQL_SERVER_ADDRESS is defined (${SQL_SERVER_ADDRESS}), skiping mariadb.sh..."
+else
+    run_entrypoint "${ENTRYPOINTS_DIR}/mariadb.sh"
+    SUP_SERVICES="${SUP_SERVICES} mariadb"
+fi
+
 run_entrypoint ${ENTRYPOINTS_DIR}/dovecot.sh
 run_entrypoint ${ENTRYPOINTS_DIR}/postfix.sh
 run_entrypoint ${ENTRYPOINTS_DIR}/mlmmj.sh
@@ -60,15 +68,9 @@ run_entrypoint ${ENTRYPOINTS_DIR}/mlmmjadmin.sh
 . ${ENTRYPOINTS_DIR}/tip_file.sh
 # Applications controlled by supervisor.
 # Program name must be the name of modular config files without '.conf'.
-SUP_SERVICES="cron rsyslog mariadb dovecot postfix mlmmjadmin"
 if [[ X"${USE_IREDAPD}" == X'YES' ]]; then
     run_entrypoint ${ENTRYPOINTS_DIR}/iredapd.sh
     SUP_SERVICES="${SUP_SERVICES} iredapd"
-fi
-if [[ X"${USE_ANTISPAM}" == X'YES' ]]; then
-    run_entrypoint ${ENTRYPOINTS_DIR}/clamav.sh
-    run_entrypoint ${ENTRYPOINTS_DIR}/antispam.sh
-    SUP_SERVICES="${SUP_SERVICES} clamav amavisd"
 fi
 # Nginx & php-fpm
 if [[ X"${USE_ROUNDCUBE}" == X'YES' ]]; then
@@ -91,6 +93,18 @@ if [[ X"${USE_IREDADMIN}" == X'YES' ]]; then
     run_entrypoint ${ENTRYPOINTS_DIR}/iredadmin.sh
     SUP_SERVICES="${SUP_SERVICES} iredadmin"
 fi
+
+if [ -z "$CLAMAV_HOST" ] && [ "$USE_ANTISPAM" = 'YES' ]; then
+    run_entrypoint ${ENTRYPOINTS_DIR}/clamav.sh
+    SUP_SERVICES="${SUP_SERVICES} clamav"
+fi
+
+if [[ X"${USE_ANTISPAM}" == X'YES' ]]; then
+    run_entrypoint ${ENTRYPOINTS_DIR}/antispam.sh
+    SUP_SERVICES="${SUP_SERVICES} amavisd"
+fi
+
+
 for srv in ${SUP_SERVICES}; do
     ln -sf /etc/supervisor/conf-available/${srv}.conf /etc/supervisor/conf.d/${srv}.conf
 done

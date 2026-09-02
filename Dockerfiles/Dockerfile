@@ -223,7 +223,7 @@ COPY ./config/. /
 # entrypoint scripts
 #
 COPY ./entrypoints/. ${ENTRYPOINTS_DIR}/
-COPY ./.env ${ENTRYPOINTS_DIR}/settings.conf
+COPY ./env.example ${ENTRYPOINTS_DIR}/settings.conf
 
 # Main entrypoint script.
 COPY ./entrypoints/all_in_one.sh /entrypoint.sh

@@ -1,2 +1,16 @@
+# Environment
 .env
-./data
+env.example
+
+# Data
+data/
+
+# Traefik configs
+microservices/traefik/traefik/*.json
+microservices/traefik/traefik/traefik.yml
+
+# DKIM keys
+config/opt/iredmail/custom/amavisd/dkim/*.pem
+
+# Postfix generated DB files
+config/opt/iredmail/custom/postfix/*.db

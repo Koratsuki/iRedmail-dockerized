@@ -1,15 +1,25 @@
 services:
+  cert-init:
+    image: alpine
+    volumes:
+      - traefik-certs:/output
+    command: mkdir -p /output/${HOSTNAME}
+
   traefik:
     image: traefik:latest
     container_name: traefik
     restart: unless-stopped
-    command:
-      - "--log.level=INFO"
-      - "--providers.docker=true"
+
     ports:
       - "80:80"
       - "443:443"
       - "8080:8080"
+    environment:
+      - CLOUDFLARE_EMAIL=${ACME_EMAIL}
+      - CLOUDFLARE_DNS_API_TOKEN=${CF_DNS_API_TOKEN}
+      - CF_DNS_API_TOKEN=${CF_DNS_API_TOKEN}
+    env_file:
+      - ../../.env
     volumes:
       - /etc/localtime:/etc/localtime:ro
       - ./traefik/traefik.yml:/etc/traefik/traefik.yml:ro
@@ -29,9 +39,11 @@ services:
     container_name: traefik-certs-dumper
     restart: unless-stopped
     environment:
-      ACME_FILE_PATH: /traefik/acme-http.json
+      ACME_FILE_PATH: /traefik/acme.json
+      COMBINED_PEM: combined.pem
     depends_on:
       - traefik
+      - cert-init
     volumes:
       - /etc/localtime:/etc/localtime:ro
       - traefik-acme:/traefik:ro
