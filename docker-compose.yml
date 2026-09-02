@@ -77,6 +77,7 @@ services:
       - /root/Koratsuki/iRedmail-dockerized/config/etc/nginx/templates/roundcube.tmpl:/etc/nginx/templates/roundcube.tmpl
       - /root/Koratsuki/iRedmail-dockerized/config/etc/nginx/templates/roundcube-homepage.tmpl:/etc/nginx/templates/roundcube-homepage.tmpl
       # ── Persistent data ──────────────────────────────────────────
+      - clam-db:/var/lib/clamav
       - mailboxes:/var/vmail/vmail1
       - backup-mysql:/var/vmail/backup/mysql
       - sa_rules:/var/lib/spamassassin
