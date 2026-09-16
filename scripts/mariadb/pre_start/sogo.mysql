@@ -1,0 +1,22 @@
+CREATE DATABASE IF NOT EXISTS sogo
+    CHARACTER SET utf8mb4
+    COLLATE utf8mb4_unicode_ci;
+
+GRANT ALL PRIVILEGES ON sogo.* TO 'sogo'@'%';
+
+GRANT SELECT ON vmail.mailbox TO 'sogo'@'%';
+
+CREATE OR REPLACE VIEW sogo.users AS
+SELECT
+    vmail.mailbox.username AS c_uid,
+    vmail.mailbox.username AS c_name,
+    vmail.mailbox.password AS c_password,
+    vmail.mailbox.name AS c_cn,
+    vmail.mailbox.username AS mail,
+    vmail.mailbox.domain AS domain
+FROM vmail.mailbox
+WHERE
+    vmail.mailbox.enablesogo = 1
+    AND vmail.mailbox.active = 1;
+
+FLUSH PRIVILEGES;

@@ -70,14 +70,14 @@ cd /opt/mlmmjadmin-3.6.3 && \
 chown -R mlmmj:mlmmj /opt/mlmmjadmin-3.6.3 && \
 chmod -R 0500 /opt/mlmmjadmin-3.6.3
 
-# Install Roundcube 1.7.3.
-wget -c -q https://github.com/roundcube/roundcubemail/releases/download/1.7.3/roundcubemail-1.7.3-complete.tar.gz && \
-tar zxf roundcubemail-1.7.3-complete.tar.gz -C /opt/www && \
-rm -f roundcubemail-1.7.3-complete.tar.gz && \
-ln -s /opt/www/roundcubemail-1.7.3 /opt/www/roundcubemail && \
-chown -R root:root /opt/www/roundcubemail-1.7.3 && \
-chmod -R 0755 /opt/www/roundcubemail-1.7.3 && \
-cd /opt/www/roundcubemail-1.7.3 && \
+# Install Roundcube 1.7.4.
+wget -c -q https://github.com/roundcube/roundcubemail/releases/download/1.7.4/roundcubemail-1.7.4-complete.tar.gz && \
+tar zxf roundcubemail-1.7.4-complete.tar.gz -C /opt/www && \
+rm -f roundcubemail-1.7.4-complete.tar.gz && \
+ln -s /opt/www/roundcubemail-1.7.4 /opt/www/roundcubemail && \
+chown -R root:root /opt/www/roundcubemail-1.7.4 && \
+chmod -R 0755 /opt/www/roundcubemail-1.7.4 && \
+cd /opt/www/roundcubemail-1.7.4 && \
 chown -R www-data:www-data temp logs && \
 chmod 0000 CHANGELOG.md INSTALL LICENSE README* UPGRADING installer SQL
 

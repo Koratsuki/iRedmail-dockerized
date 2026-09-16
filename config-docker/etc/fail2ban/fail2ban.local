@@ -1,0 +1,19 @@
+# Fail2ban fail2ban.local for Docker split deployment.
+# SQL server points to mariadb container.
+
+[Definition]
+
+loglevel = INFO
+logtarget = /var/log/fail2ban/fail2ban.log
+
+# Use SQL backend pointing to mariadb container.
+dbbackend = mysql
+dbhost = PH_SQL_SERVER_ADDRESS
+dbport = PH_SQL_SERVER_PORT
+dbname = fail2ban
+dbuser = fail2ban
+dbpassword = PH_FAIL2BAN_DB_PASSWORD
+dbtable = bans
+
+dbpurgeage = 21600
+allowipv6 = auto

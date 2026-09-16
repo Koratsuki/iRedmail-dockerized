@@ -1,0 +1,65 @@
+{
+    WOPort = 0.0.0.0:20000;
+    WOPidFile = /run/sogo/sogo.pid;
+    WOLogFile = /var/log/sogo/sogo.log;
+    WOMaxUploadSize = ${SOGO_MESSAGE_SIZE_LIMIT};
+    SOGoMaximumMessageSizeLimit = ${SOGO_MESSAGE_SIZE_LIMIT};
+    SOGoMaximumPingInterval = 300;
+    SOGoMaximumSyncInterval = 300;
+    SOGoInternalSyncInterval = 30;
+    WOWatchDogRequestTimeout = 5;
+    SOGoMaximumSyncWindowSize = 100;
+    SOGoMaximumSyncResponseSize = 2048;
+    SxVMemLimit = 1024;
+    SOGoXSRFValidationEnabled = YES;
+    NGImap4DisableIMAP4Pooling = NO;
+    SOGoProfileURL = "mysql://${SOGO_DB_USER}:${SOGO_DB_PASSWORD}@${SOGO_DB_HOST}:${SOGO_DB_PORT}/sogo/sogo_user_profile";
+    OCSFolderInfoURL = "mysql://${SOGO_DB_USER}:${SOGO_DB_PASSWORD}@${SOGO_DB_HOST}:${SOGO_DB_PORT}/sogo/sogo_folder_info";
+    OCSSessionsFolderURL = "mysql://${SOGO_DB_USER}:${SOGO_DB_PASSWORD}@${SOGO_DB_HOST}:${SOGO_DB_PORT}/sogo/sogo_sessions_folder";
+    OCSEMailAlarmsFolderURL = "mysql://${SOGO_DB_USER}:${SOGO_DB_PASSWORD}@${SOGO_DB_HOST}:${SOGO_DB_PORT}/sogo/sogo_alarms_folder";
+    OCSCacheFolderURL = "mysql://${SOGO_DB_USER}:${SOGO_DB_PASSWORD}@${SOGO_DB_HOST}:${SOGO_DB_PORT}/sogo/sogo_cache_folder";
+    OCSStoreURL = "mysql://${SOGO_DB_USER}:${SOGO_DB_PASSWORD}@${SOGO_DB_HOST}:${SOGO_DB_PORT}/sogo/sogo_store";
+    OCSAclURL = "mysql://${SOGO_DB_USER}:${SOGO_DB_PASSWORD}@${SOGO_DB_HOST}:${SOGO_DB_PORT}/sogo/sogo_acl";
+    OCSAdminURL = "mysql://${SOGO_DB_USER}:${SOGO_DB_PASSWORD}@${SOGO_DB_HOST}:${SOGO_DB_PORT}/sogo/sogo_admin";
+    SOGoLanguage = ${SOGO_LANGUAGE};
+    SOGoLoginModule = Mail;
+    SOGoForceExternalLoginWithEmail = YES;
+    SOGoMailCustomFromEnabled = NO;
+    SOGoIMAPServer = "imap://${SOGO_IMAP_HOST}:${SOGO_IMAP_PORT}/?tls=YES&tlsVerifyMode=none";
+    SOGoSMTPServer = "smtp://${SOGO_SMTP_HOST}:${SOGO_SMTP_PORT}/?tls=YES&tlsVerifyMode=none";
+    SOGoMailingMechanism = smtp;
+    SOGoSMTPAuthenticationType = PLAIN;
+    SOGoSieveServer = "sieve://${SOGO_SIEVE_HOST}:4190/?tls=YES&tlsVerifyMode=none";
+    SOGoSieveScriptsEnabled = YES;
+    SOGoVacationEnabled = YES;
+    SOGoForwardEnabled = YES;
+    SOGoSieveFolderEncoding = UTF-8;
+    SOGoMemcachedHost = ${SOGO_MEMCACHED_HOST};
+    SOGoTimeZone = "${SOGO_TIMEZONE}";
+    SOGoFirstDayOfWeek = 1;
+    SOGoRefreshViewCheck = every_5_minutes;
+    SOGoMailReplyPlacement = below;
+    SOGoExternalAvatarsEnabled = YES;
+    SOGoGravatarEnabled = YES;
+    SOGoEnableEMailAlarms = YES;
+    SOGoAppointmentSendEMailNotifications = YES;
+    SOGoFoldersSendEMailNotifications = NO;
+    SOGoACLsSendEMailNotifications = YES;
+    SOGoNotifyOnExternalModifications = YES;
+    SOGoPasswordChangeEnabled = YES;
+    SOGoUserSources = (
+        {
+            type = sql;
+            id = users;
+            viewURL = "mysql://${SOGO_DB_USER}:${SOGO_DB_PASSWORD}@${SOGO_DB_HOST}:${SOGO_DB_PORT}/sogo/users";
+            canAuthenticate = YES;
+            userPasswordAlgorithm = ssha512;
+            prependPasswordScheme = YES;
+            isAddressBook = YES;
+            displayName = "Domain Address Book";
+            SOGoEnableDomainBasedUID = YES;
+            DomainFieldName = "domain";
+            listRequiresDot = NO;
+        }
+    );
+}

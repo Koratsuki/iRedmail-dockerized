@@ -1,0 +1,13 @@
+# Ignore data directory (contains mailboxes, databases, SSL certs, logs, custom configs)
+data/
+
+# Ignore environment file with real secrets
+.env
+
+# Ignore build artifacts
+*.tar.gz
+*.log
+
+# Ignore IDE files
+.vscode/
+.idea/

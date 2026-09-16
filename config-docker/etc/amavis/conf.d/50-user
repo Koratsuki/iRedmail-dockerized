@@ -1,0 +1,367 @@
+#
+# Amavisd 50-user for Docker split deployment.
+# Modified: bind 0.0.0.0, ClamAV via TCP, re-inject to postfix container.
+#
+
+use strict;
+
+@bypass_virus_checks_maps = 0;
+@bypass_spam_checks_maps = 0;
+
+$daemon_user  = 'amavis';
+$daemon_group = 'amavis';
+
+$myhostname = "PH_HOSTNAME";
+$mydomain = $myhostname;
+$localhost_name = $myhostname;
+
+$MYHOME = '/var/spool/amavisd';
+$TEMPBASE = "/var/spool/amavisd/tmp";
+$ENV{TMPDIR} = $TEMPBASE;
+$db_home = "/var/spool/amavisd/db";
+$QUARANTINEDIR = "/var/spool/amavisd/quarantine";
+$quarantine_subdir_levels = 2;
+$daemon_chroot_dir = undef;
+
+$lock_file = "/run/amavis/amavisd.lock";
+$pid_file = "/run/amavis/amavisd.pid";
+
+@local_domains_maps = 1;
+@mynetworks = qw( 127.0.0.0/8 [::1] 172.16.0.0/12 );
+
+$unix_socketname = "/run/amavis/amavisd.sock";
+
+$enable_db = 0;
+$nanny_details_level = 2;
+
+# NOTE: Listen on all interfaces for cross-container access.
+$inet_socket_port = [10024, 10026, 10027, 9998];
+
+$policy_bank{'MYNETS'} = {
+    originating => 1,
+    os_fingerprint_method => undef,
+    allow_disclaimers => 1,
+    enable_dkim_signing => 1,
+};
+
+$interface_policy{'10026'} = 'ORIGINATING';
+$policy_bank{'ORIGINATING'} = {
+    originating => 1,
+    allow_disclaimers => 1,
+    enable_dkim_signing => 1,
+    virus_admin_maps => ["root\@$mydomain"],
+    spam_admin_maps  => ["root\@$mydomain"],
+    warnbadhsender   => 0,
+    smtpd_discard_ehlo_keywords => ['8BITMIME'],
+    terminate_dsn_on_notify_success => 0,
+};
+
+$interface_policy{'10027'} = 'MLMMJ';
+$policy_bank{'MLMMJ'} = {
+    originating => 1,
+    allow_disclaimers => 0,
+    enable_dkim_signing => 1,
+    virus_admin_maps => ["root\@$mydomain"],
+    spam_admin_maps  => ["root\@$mydomain"],
+    smtpd_discard_ehlo_keywords => ['8BITMIME'],
+    terminate_dsn_on_notify_success => 0,
+    # NOTE: re-inject to postfix container (not 127.0.0.1).
+    forward_method => 'smtp:[172.18.0.10]:10028',
+    bypass_spam_checks_maps => [1],
+    bypass_virus_checks_maps => [1],
+    bypass_banned_checks_maps => [1],
+    bypass_header_checks_maps => [1],
+};
+
+$interface_policy{'SOCK'} = 'AM.PDP-SOCK';
+
+$policy_bank{'AM.PDP-SOCK'} = {
+    protocol => 'AM.PDP',
+    auth_required_release => 0,
+};
+
+$sa_tag_level_deflt  = 2.0;
+$sa_tag2_level_deflt = 6.2;
+$sa_kill_level_deflt = 6.9;
+$sa_dsn_cutoff_level = 10;
+$sa_crediblefrom_dsn_cutoff_level = 18;
+
+$sa_mail_body_size_limit = 400*1024;
+$sa_local_tests_only = 0;
+
+$virus_admin               = undef;
+$mailfrom_notify_admin     = undef;
+$mailfrom_notify_recip     = undef;
+$mailfrom_notify_spamadmin = undef;
+$mailfrom_to_quarantine = '';
+
+@addr_extension_virus_maps      = ('virus');
+@addr_extension_banned_maps     = ('banned');
+@addr_extension_spam_maps       = ('spam');
+@addr_extension_bad_header_maps = ('badh');
+
+$path = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/sbin:/usr/bin:/bin';
+
+$MAXLEVELS = 14;
+$MAXFILES = 3000;
+$MIN_EXPANSION_QUOTA =      100*1024;
+$MAX_EXPANSION_QUOTA = 500*1024*1024;
+
+$sa_spam_modifies_subj = 1;
+$sa_spam_subject_tag = '';
+
+$defang_virus  = 1;
+$defang_banned = 0;
+$defang_by_ccat{CC_BADH.",3"} = 1;
+$defang_by_ccat{CC_BADH.",5"} = 1;
+$defang_by_ccat{CC_BADH.",6"} = 1;
+
+@keep_decoded_original_maps = (new_RE(
+    qr'^MAIL-UNDECIPHERABLE$',
+    qr'^(ASCII(?! cpio)|text|uuencoded|xxencoded|binhex)'i,
+));
+
+@score_sender_maps = ({
+  '.' => [
+   new_RE(
+    [qr'^(bulkmail|offers|cheapbenefits|earnmoney|foryou)@'i         => 5.0],
+    [qr'^(greatcasino|investments|lose_weight_today|market\.alert)@'i=> 5.0],
+    [qr'^(money2you|MyGreenCard|new\.tld\.registry|opt-out|opt-in)@'i=> 5.0],
+    [qr'^(optin|saveonlsmoking2002k|specialoffer|specialoffers)@'i   => 5.0],
+    [qr'^(stockalert|stopsnoring|wantsome|workathome|yesitsfree)@'i  => 5.0],
+    [qr'^(your_friend|greatoffers)@'i                                => 5.0],
+    [qr'^(inkjetplanet|marketopt|MakeMoney)\d*@'i                    => 5.0],
+   ),
+   { },
+  ],
+});
+
+@decoders = (
+  ['mail', \&do_mime_decode],
+  ['F',    \&do_uncompress, ['unfreeze', 'freeze -d', 'melt', 'fcat'] ],
+  ['Z',    \&do_uncompress, ['uncompress', 'gzip -d', 'zcat'] ],
+  ['gz',   \&do_uncompress, 'gzip -d'],
+  ['gz',   \&do_gunzip],
+  ['bz2',  \&do_uncompress, 'bzip2 -d'],
+  ['xz',   \&do_uncompress, ['xzdec', 'xz -dc', 'unxz -c', 'xzcat'] ],
+  ['lzma', \&do_uncompress, ['lzmadec', 'xz -dc --format=lzma', 'lzma -dc', 'unlzma -c', 'lzcat', 'lzmadec'] ],
+  ['lrz',  \&do_uncompress, ['lrzip -q -k -d -o -', 'lrzcat -q -k'] ],
+  ['lzo',  \&do_uncompress, 'lzop -d'],
+  ['lz4',  \&do_uncompress, ['lz4c -d'] ],
+  ['rpm',  \&do_uncompress, ['rpm2cpio.pl', 'rpm2cpio'] ],
+  [['cpio','tar'], \&do_pax_cpio, ['pax', 'gcpio', 'cpio'] ],
+  ['deb',  \&do_ar, 'ar'],
+  ['rar',  \&do_unrar, ['unrar', 'rar'] ],
+  ['arj',  \&do_unarj, ['unarj', 'arj'] ],
+  ['arc',  \&do_arc,   ['nomarch', 'arc'] ],
+  ['zoo',  \&do_zoo,   ['zoo', 'unzoo'] ],
+  ['cab',  \&do_cabextract, 'cabextract'],
+  ['tnef', \&do_tnef],
+  [['zip','kmz'], \&do_7zip,  ['7za', '7z'] ],
+  [['zip','kmz'], \&do_unzip],
+  ['7z',   \&do_7zip,  ['7zr', '7za', '7z'] ],
+  [[qw(gz bz2 Z tar)], \&do_7zip,  ['7za', '7z'] ],
+  [[qw(xz lzma jar cpio arj rar swf lha iso cab deb rpm)], \&do_7zip, '7z' ],
+  ['exe',  \&do_executable, ['unrar','rar'], 'lha', ['unarj','arj'] ],
+);
+$pax = 'pax';
+
+@virus_name_to_spam_score_maps =(new_RE(
+    [ qr'^Sanesecurity\.(Malware|Badmacro|Foxhole|Rogue|Trojan)\.' => undef ],
+    [ qr'^Sanesecurity\.MalwareHash\.'    => undef ],
+    [ qr'^Sanesecurity.TestSig_'          => undef ],
+    [ qr'^Sanesecurity\.'                 => 0.1 ],
+    [ qr'^winnow\.(Exploit|Trojan|malware)\.'     => undef ],
+    [ qr'^winnow\.(botnet|compromised|trojan)'    => undef ],
+    [ qr'^winnow\.(exe|ms|JS)\.'                  => undef ],
+    [ qr'^winnow\.phish\.'                        => 3.0 ],
+    [ qr'^winnow\.'                               => 0.1 ],
+    [ qr'^Bofhland\.Malware\.'                    => undef ],
+    [ qr'^BofhlandMWFile'                         => undef ],
+    [ qr'^Bofhland\.Phishing\.'                   => 3.0 ],
+    [ qr'^Bofhland\.'                             => 0.1 ],
+    [ qr'^Porcupine\.(Malware|Trojan)\.'          => undef ],
+    [ qr'^Porcupine\.(Junk|Spammer)\.'            => 3.0 ],
+    [ qr'^Porcupine\.Phishing\.'                  => 3.0 ],
+    [ qr'^Porcupine\.'                            => 0.01 ],
+    [ qr'^PhishTank\.Phishing\.'                  => 3.0 ],
+    [ qr'^SecuriteInfo\.com\.Spam'                => 3.0 ],
+    [ qr'^Structured\.(SSN|CreditCardNumber)\b'            => 0.1 ],
+    [ qr'^(Heuristics\.)?Phishing\.'                       => 0.1 ],
+    [ qr'^(Email|HTML)\.Phishing\.(?!.*Sanesecurity)'      => 0.1 ],
+    [ qr'^Email\.Spam\.Bounce(\.[^., ]*)*\.Sanesecurity\.' => 0   ],
+    [ qr'^Email\.Spammail\b'                               => 0.1 ],
+    [ qr'^MSRBL-(Images|SPAM)\b'                           => 0.1 ],
+    [ qr'^VX\.Honeypot-SecuriteInfo\.com\.Joke'            => 0.1 ],
+    [ qr'^VX\.not-virus_(Hoax|Joke)\..*-SecuriteInfo\.com(\.|\z)' => 0.1 ],
+    [ qr'^Email\.Spam.*-SecuriteInfo\.com(\.|\z)'          => 0.1 ],
+    [ qr'^Safebrowsing\.'                                  => 0.1 ],
+    [ qr'^INetMsg\.SpamDomain'                             => 0.1 ],
+    [ qr'^Doppelstern\.(Spam|Scam|Phishing|Junk|Lott|Loan)'=> 0.1 ],
+    [ qr'^ScamNailer\.'                                    => 0.1 ],
+    [ qr'^HTML/Bankish'                                    => 0.1 ],
+    [ qr'(-)?SecuriteInfo\.com(\.|\z)'                     => undef ],
+    [ qr'^MBL_NA\.UNOFFICIAL'                              => 0.1 ],
+    [ qr'^MBL_'                                            => undef ],
+));
+
+# NOTE: ClamAV is now remote (clamav container via TCP 3310).
+@av_scanners = (
+    ['clamav-tcp',
+    \&ask_daemon, ["CONTSCAN {}\n", "clamav:3310"],
+    qr/\bOK$/m, qr/\bFOUND$/m,
+    qr/^.*?: (?!Infected Archive)(.*) FOUND$/m ],
+);
+
+@av_scanners_backup = ();
+
+$interface_policy{'9998'} = 'AM.PDP-INET';
+$policy_bank{'AM.PDP-INET'} = {
+    protocol => 'AM.PDP',
+    auth_required_release => 1,
+};
+
+$final_spam_destiny = D_DISCARD;
+$spam_quarantine_method = 'sql:';
+$spam_quarantine_to = 'spam-quarantine';
+
+$final_virus_destiny = D_DISCARD;
+$virus_quarantine_method = 'sql:';
+$virus_quarantine_to = 'virus-quarantine';
+
+$final_banned_destiny = D_DISCARD;
+$banned_files_quarantine_method = 'sql:';
+$banned_quarantine_to = 'banned-quarantine';
+
+$final_bad_header_destiny = D_DISCARD;
+$bad_header_quarantine_method = 'sql:';
+$bad_header_quarantine_to = 'bad-header-quarantine';
+
+$undecipherable_subject_tag = undef;
+$smtp_connection_cache_enable = 0;
+
+$signed_header_fields{'received'} = 0;
+$signed_header_fields{'to'} = 1;
+$signed_header_fields{'from'} = 1;
+$signed_header_fields{'subject'} = 1;
+$signed_header_fields{'message-id'} = 1;
+$signed_header_fields{'content-type'} = 1;
+$signed_header_fields{'date'} = 1;
+$signed_header_fields{'mime-version'} = 1;
+
+$enable_dkim_verification = 1;
+
+dkim_key("PH_FIRST_MAIL_DOMAIN", "dkim", "/opt/iredmail/custom/amavisd/dkim/PH_FIRST_MAIL_DOMAIN.pem");
+
+@dkim_signature_options_bysender_maps = ({
+    '.' => {d => "PH_FIRST_MAIL_DOMAIN",
+            a => 'rsa-sha256',
+            c => 'relaxed/simple',
+            ttl => 30*24*3600 },
+});
+
+$defang_maps_by_ccat{+CC_CATCHALL} = [ 'disclaimer' ];
+$altermime = '/usr/bin/altermime';
+@altermime_args_disclaimer = qw(--disclaimer=/opt/iredmail/custom/postfix/disclaimer/_OPTION_.txt --disclaimer-html=/opt/iredmail/custom/postfix/disclaimer/_OPTION_.html --force-for-bad-html);
+
+@disclaimer_options_bysender_maps = ({
+    '.' => 'default',
+},);
+
+$sql_allow_8bit_address = 1;
+$timestamp_fmt_mysql = 1;
+
+# NOTE: SQL points to mariadb container.
+@storage_sql_dsn = (['DBI:mysql:database=amavisd;host=PH_SQL_SERVER_ADDRESS;port=PH_SQL_SERVER_PORT', 'amavisd', 'PH_AMAVISD_DB_PASSWORD']);
+@lookup_sql_dsn = @storage_sql_dsn;
+
+delete $admin_maps_by_ccat{&CC_UNCHECKED};
+$virus_admin = undef;
+$spam_admin = undef;
+$banned_admin = undef;
+$bad_header_admin = undef;
+
+$policy_bank{'FULL_WHITELIST'} = {
+    bypass_spam_checks_maps => [1],
+    spam_lovers_maps => [1],
+    bypass_decode_parts => 1,
+    bypass_virus_checks_maps => [1],
+    virus_lovers_maps => [1],
+    bypass_banned_checks_maps => [1],
+    banned_files_lovers_maps  => [1],
+    bypass_header_checks_maps => [1],
+    bad_header_lovers_maps => [1],
+};
+
+$policy_bank{'NO_SPAM_CHECK'} = {
+    bypass_spam_checks_maps => [1],
+    spam_lovers_maps => [1],
+};
+
+$policy_bank{'NO_VIRUS_CHECK'} = {
+    bypass_decode_parts => 1,
+    bypass_virus_checks_maps => [1],
+    virus_lovers_maps => [1],
+};
+
+$policy_bank{'NO_BANNED_CHECK'} = {
+    bypass_banned_checks_maps => [1],
+    banned_files_lovers_maps  => [1],
+};
+
+$policy_bank{'NO_BAD_HEADER_CHECK'} = {
+    bypass_header_checks_maps => [1],
+    bad_header_lovers_maps => [1],
+};
+
+$do_syslog = 1;
+$syslog_facility = 'mail';
+$log_level = 0;
+$sa_debug = 0;
+
+$banned_filename_re = new_RE(
+    qr'^\.(exe-ms|dll)$',
+    [ qr'^\.(rpm|cpio|tar)$'       => 0 ],
+    qr'.\.(pif|scr)$'i,
+    qr'^application/x-msdownload$'i,
+    qr'^application/x-msdos-program$'i,
+    qr'^application/hta$'i,
+    qr'^(?!cid:).*\.[^./]*[A-Za-z][^./]*\.\s*(exe|vbs|pif|scr|bat|cmd|com|cpl|dll)[.\s]*$'i,
+    qr'.\.(exe|vbs|pif|scr|cpl)$'i,
+);
+
+$banned_namepath_re = new_RE(
+    [qr'T=x-(msdownload|msdos-program|msmetafile)(,|\t)'xmi => 'DISCARD'],
+    [qr'T=(hta)(,|\t)'xmi => 'DISCARD'],
+);
+
+%banned_rules = (
+    'ALLOW_MS_OFFICE'   => new_RE([qr'.\.(doc|docx|xls|xlsx|ppt|pptx)$'i => 0]),
+    'ALLOW_MS_WORD'     => new_RE([qr'.\.(doc|docx)$'i => 0]),
+    'ALLOW_MS_EXCEL'    => new_RE([qr'.\.(xls|xlsx)$'i => 0]),
+    'ALLOW_MS_PPT'      => new_RE([qr'.\.(ppt|pptx)$'i => 0]),
+    'DEFAULT' => $banned_filename_re,
+);
+
+$penpals_bonus_score = undef;
+$bounce_killer_score = 0;
+$allowed_header_tests{'multiple'} = 0;
+$allowed_header_tests{'missing'} = 0;
+
+# NOTE: Bind on all interfaces for cross-container access.
+$inet_socket_bind = ['0.0.0.0'];
+
+# NOTE: Allow connections from amavisd and postfix containers.
+@inet_acl = qw(127.0.0.1 [::1] 172.18.0.10);
+
+$log_templ = $log_verbose_templ;
+
+# NOTE: Re-inject to postfix container (not 127.0.0.1).
+$notify_method  = 'smtp:[172.18.0.10]:10025';
+$forward_method = 'smtp:[172.18.0.10]:10025';
+
+$max_servers = 1;
+
+include_optional_config_files('/opt/iredmail/custom/amavisd/amavisd.conf');
+
+1;
